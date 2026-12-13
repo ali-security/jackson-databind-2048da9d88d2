@@ -13,15 +13,16 @@ import tools.jackson.databind.testutil.DatabindTestUtil;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * [databind#5969] (BeanDeserializer unwrapped path): @JsonView
- * bypass for regular (non-creator) properties handled by
+ * [databind#5969] / [databind#5971] (BeanDeserializer unwrapped path): @JsonView
+ * bypass for regular (non-creator) and creator properties handled by
  * {@code BeanDeserializer.deserializeUsingPropertyBasedWithUnwrapped()}.
  *
  * The property-based-creator-with-unwrapped path on the POJO (non-builder)
  * deserializer computed no active view and so skipped the {@code visibleInView}
- * check on the regular-property ([databind#5969]) buffering branch.
- * A {@code @JsonView(Admin)} property could be populated under a non-Admin view
- * when an {@code @JsonUnwrapped} member forces this code path.
+ * check on both the creator-property ([databind#5971]) and the regular-property
+ * ([databind#5969]) buffering branches. A {@code @JsonView(Admin)} property could
+ * be populated under a non-Admin view when an {@code @JsonUnwrapped} member forces
+ * this code path.
  */
 public class UnwrappedPojoViewBypassTest extends DatabindTestUtil
 {
@@ -89,5 +90,22 @@ public class UnwrappedPojoViewBypassTest extends DatabindTestUtil
         assertNull(result.password,
                 "[databind#5969] @JsonView(AdminView) property was populated in PublicView " +
                 "via the unwrapped property-based-creator path. password = " + result.password);
+    }
+
+    // Formerly failing: under PublicView the @JsonView(AdminView) creator parameter
+    // "secret" must not be populated via the creator-property branch of the unwrapped
+    // path ([databind#5971]).
+    @Test
+    public void testCreatorPropertyHonorsViewInUnwrappedPath() throws Exception {
+        UserBean result = MAPPER.readerWithView(PublicView.class)
+                .forType(UserBean.class)
+                .readValue("{\"name\":\"alice\",\"secret\":\"BYPASS\",\"city\":\"NY\"}");
+
+        assertEquals("alice", result.name);
+        assertNotNull(result.address);
+        assertEquals("NY", result.address.city);
+        assertNull(result.secret,
+                "[databind#5971] @JsonView(AdminView) creator parameter was populated in PublicView " +
+                "via the unwrapped property-based-creator path. secret = " + result.secret);
     }
 }
